@@ -1,0 +1,39 @@
+FONTLOG for UD Nonna Sans JPEO
+
+This file provides detailed information on the UD Nonna Sans JPEO Font Software.
+This information should be distributed along with the UD Nonna Sans JPEO fonts
+and any derivative works.
+
+Basic Font Information
+----------------------
+Font Family: UD Nonna Sans JPEO
+Weights: Regular (400), Bold (700)
+License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+Upstream Lineage & Credits
+--------------------------
+UD Nonna Sans JPEO is a Universal Design (UD) modification derived from:
+- Gen Interface JP (Version 0.8.1) by Yamato Iizuka
+  - Based on Noto Sans JP / Source Han Sans by Ryoko NISHIZUKA (西塚涼子),
+    Paul D. Hunt, Sandoll Communications (산돌커뮤니케이션),
+    Soo-young JANG (장수영) & Joo-yeon KANG (강주연).
+    (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+  - And Inter by Rasmus Andersson.
+    Copyright 2016 The Inter Project Authors.
+
+ChangeLog
+---------
+2026-12-24 (UD Nonna Sans JPEO v1.0.0)
+- Initial Universal Design release (Regular & Bold; TTF & WOFF2).
+- Enlarged and separated Hiragana/Katakana dakuten and handakuten across all 58
+  voiced/semi-voiced kana, vertical (vert/vrt2) alternates, and standalone/
+  combining/halfwidth marks, with wide-open handakuten counters for Bold clarity.
+- Activated serifed uppercase I (cv08), tailed lowercase l (cv05), open 6/9
+  (cv03/cv04), and slashed 0 (zero) as default glyphs, plus added a diagonal
+  slash to fullwidth zero (U+FF10).
+- Widened apertures of 3, C, c, G, e, 5, s, S and fullwidth ３, ６, ９, Ｃ.
+- Extended Q's diagonal tail cleanly along its natural angle.
+- Enlarged Esperanto circumflex & breve marks on Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ using
+  dedicated Esperanto diacritic glyphs safely fitted within usWinAscent.
+- Set SIL OFL 1.1 compliant font family name "UD Nonna Sans JPEO" with preserved
+  upstream copyright and trademark notices.
