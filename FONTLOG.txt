@@ -23,6 +23,21 @@ Nonna UD Gen Sans is a Universal Design (UD) modification derived from:
 
 ChangeLog
 ---------
+2026-12-26 (Nonna UD Gen Sans v2.1.0)
+- Added a clean weight-matched base serif to proportional numeral '1' (matching
+  tabular one.tf and fullwidth １), with recentered enclosed composites.
+- Extended lowercase ascenders (h, b, d, k, l and dependent accented composites)
+  above CapHeight (+105 units, 1490 -> 1595) to sharpen h/n and I/l distinction,
+  paired with a dedicated compact-height Esperanto hat for ĥ within usWinAscent.
+- Enlarged and lengthened the bottom tail of lowercase l (l.ss02 and composites)
+  for unmistakable I/l/1 legibility at small sizes and in Bold.
+- Enlarged and lengthened the leftward descender tail of j and Esperanto ĵ (via
+  uni0237) with balanced advance width and horizontal shift to avoid collisions.
+- Enlarged and opened the upper hook curve of lowercase f (aligned with extended
+  ascenders, with a subtle crossbar drop and wider advance width) for crisp f/t
+  clarity and generous upper counter space in Bold.
+- Updated head.fontRevision (2.100), documentation, and preview.png.
+
 2026-12-25 (Nonna UD Gen Sans v2.0.0)
 - Renamed font family and project from "UD Nonna Sans JPEO" to
   "Nonna UD Gen Sans" (PostScript names: NonnaUDGenSans-Regular / Bold;

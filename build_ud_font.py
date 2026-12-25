@@ -6,8 +6,11 @@ Derived from Gen Interface JP (SIL Open Font License 1.1).
 Modifications:
 1. Dakuten & Handakuten: enlarged and shifted slightly away from base kana
    (horizontal, vertical vert/vrt2, standalone, combining, and halfwidth forms).
-2. Disambiguation of I & l: activates Inter's serifed uppercase I (cv08) and
-   tailed lowercase l (cv05) as default glyphs (including accented variants).
+2. Disambiguation of I, l, 1, j, h, f:
+   - Activates Inter's serifed uppercase I (cv08) and tailed lowercase l (cv05).
+   - Adds a clean base serif to proportional numeral 1 (matching one.tf / １).
+   - Extends lowercase ascenders (h, b, d, k, l) above cap height for crisp h/n & I/l clarity.
+   - Enlarges & lengthens lowercase l tail, j/ĵ tail, and f's upper hook curve.
 3. Open apertures for 3, 6, 9, C, c, G, e, 5, s, S (and fullwidth ３, ６, ９, Ｃ):
    activates Inter's open 6/9 (cv03/cv04) and cleanly opens curved terminals.
 4. Enlarged Q tail: extends Q's diagonal tail cleanly along its natural angle.
@@ -229,6 +232,390 @@ def freeze_ud_features(tt: TTFont):
                     if "I.1" not in st.Coverage.glyphs:
                         st.Coverage.glyphs.append("I.1")
                         st.Coverage.glyphs.sort(key=tt.getGlyphID)
+
+
+# ---------------------------------------------------------------------------
+# 1b. Add base serif to proportional numeral '1' (one)
+# ---------------------------------------------------------------------------
+
+def add_base_to_one(tt: TTFont, is_bold: bool):
+    """
+    Add a clean horizontal base serif to proportional numeral '1' (one),
+    matching the weight and style of Inter's tabular one.tf, and recenter
+    enclosed composites (one.squared, uni2460.lat).
+    """
+    glyf = tt["glyf"]
+    g = glyf["one"]
+    old_g_xmin, old_g_xmax = g.xMin, g.xMax
+    old_cx = (old_g_xmin + old_g_xmax) / 2.0
+
+    if not is_bold:
+        # Original stem x=[466,653], flag left x=96, shifted +30 right
+        # Base height matches one.tf (160)
+        pts = [
+            (96, 0),
+            (96, 160),
+            (496, 160),
+            (496, 1314),
+            (486, 1314),
+            (126, 1047),
+            (126, 1251),
+            (450, 1490),
+            (683, 1490),
+            (683, 160),
+            (960, 160),
+            (960, 0),
+        ]
+        new_adv = 1070
+    else:
+        # Original stem x=[444,749], flag left x=93, shifted +35 right
+        # Base height matches one.tf (247)
+        pts = [
+            (93, 0),
+            (93, 247),
+            (479, 247),
+            (479, 1221),
+            (469, 1221),
+            (128, 980),
+            (128, 1259),
+            (457, 1490),
+            (784, 1490),
+            (784, 247),
+            (1055, 247),
+            (1055, 0),
+        ]
+        new_adv = 1160
+
+    pen = TTGlyphPen(None)
+    pen.moveTo(pts[0])
+    for pt in pts[1:]:
+        pen.lineTo(pt)
+    pen.closePath()
+    new_g = pen.glyph()
+    new_g.recalcBounds(glyf)
+    glyf["one"] = new_g
+    tt["hmtx"]["one"] = (new_adv, new_g.xMin)
+
+    # Recenter enclosed composites that reuse 'one'
+    new_cx = (new_g.xMin + new_g.xMax) / 2.0
+    dx_recenter = round(old_cx - new_cx)
+    for comp_gn in ("one.squared", "uni2460.lat"):
+        if comp_gn in glyf and glyf[comp_gn].isComposite():
+            cg = glyf[comp_gn]
+            for c in cg.components:
+                if c.glyphName == "one":
+                    c.x = getattr(c, "x", 0) + dx_recenter
+            cg.recalcBounds(glyf)
+
+
+# ---------------------------------------------------------------------------
+# 1c. Extend lowercase ascenders (h, b, d, k, l, l.ss02) above CapHeight
+# ---------------------------------------------------------------------------
+
+def extend_ascenders(tt: TTFont, is_bold: bool, delta: int = 105):
+    """
+    Raise the ascender top of lowercase h, b, d, k, l, l.ss02 from 1490 to
+    1490 + delta (1595) so h/n and I/l are unmistakably distinct, matching
+    UD fonts like BIZ UDPGothic and Atkinson Hyperlegible.
+    Also updates dependent composite diacritic/crossbar positions safely within
+    usWinAscent.
+    """
+    glyf = tt["glyf"]
+    base_targets = ("h", "b", "d", "k", "l", "l.ss02")
+    for gn in base_targets:
+        if gn not in glyf:
+            continue
+        g = glyf[gn]
+        if g.isComposite() or g.numberOfContours <= 0:
+            continue
+        coords, endPts, flags = g.getCoordinates(glyf)
+        pts = [(x, y + delta if y == 1490 else y) for (x, y) in coords]
+        g.coordinates = GlyphCoordinates(pts)
+        g.recalcBounds(glyf)
+
+    # Update composites referencing extended ascender bases (hcircumflex is handled later
+    # by enlarge_esperanto_hats)
+    max_ascent = tt["OS/2"].usWinAscent - 4  # 1980
+    base_set = set(base_targets)
+    for gn in tt.getGlyphOrder():
+        if gn == "hcircumflex":
+            continue
+        cg = glyf[gn]
+        if not cg.isComposite():
+            continue
+        comp_names = [c.glyphName for c in cg.components]
+        if not any(n in base_set for n in comp_names):
+            continue
+        changed = False
+        for c in cg.components:
+            if c.glyphName in base_set:
+                continue
+            mg = glyf[c.glyphName]
+            mg.recalcBounds(glyf)
+            cy = getattr(c, "y", 0)
+            my0 = mg.yMin + cy
+            my1 = mg.yMax + cy
+            if c.glyphName == "crossbar" and my0 >= 1150:
+                # Bar crossing the ascender stem (hbar, bbar, dcroat, dong, uni045B)
+                c.y = cy + round(delta * 0.5)
+                changed = True
+            elif c.glyphName == "commaaccentright.cn":
+                # Caron apostrophe beside ascender top (dcaron, lcaron)
+                c.y = cy + delta
+                changed = True
+            elif my0 >= 1400:
+                # Upper diacritic above ascender: lift while staying inside usWinAscent
+                shift = min(delta, max(0, max_ascent - my1))
+                if shift > 0:
+                    c.y = cy + shift
+                    changed = True
+        if changed:
+            cg.recalcBounds(glyf)
+
+
+# ---------------------------------------------------------------------------
+# 1d. Enlarge & lengthen lowercase l (l.ss02) tail
+# ---------------------------------------------------------------------------
+
+def enhance_l_tail(tt: TTFont, is_bold: bool):
+    """
+    Lengthen and open the curved bottom tail of l.ss02 so lowercase 'l' is
+    effortlessly distinguishable from I/1/| even at small sizes and in Bold.
+    """
+    glyf = tt["glyf"]
+    g = glyf["l.ss02"]
+    coords, endPts, flags = g.getCoordinates(glyf)
+    old_adv, _ = tt["hmtx"]["l.ss02"]
+    top_y = g.yMax  # already extended to 1595
+
+    if not is_bold:
+        new_pts = [
+            (445, -8),
+            (295, -8),
+            (158, 140),
+            (158, 280),
+            (158, top_y),
+            (338, top_y),
+            (338, 325),
+            (338, 228),
+            (385, 153),
+            (455, 153),
+            (500, 153),
+            (545, 157),
+            (563, 162),
+            (599, 10),
+            (565, 2),
+            (495, -8),
+        ]
+        delta_adv = 58
+    else:
+        new_pts = [
+            (515, -7),
+            (310, -7),
+            (128, 160),
+            (128, 330),
+            (128, top_y),
+            (428, top_y),
+            (428, 370),
+            (428, 295),
+            (475, 229),
+            (545, 229),
+            (585, 229),
+            (635, 233),
+            (658, 237),
+            (708, 18),
+            (665, 9),
+            (575, -7),
+        ]
+        delta_adv = 87
+
+    assert len(new_pts) == len(coords), f"Unexpected l.ss02 point count: {len(coords)}"
+    g.coordinates = GlyphCoordinates(new_pts)
+    g.recalcBounds(glyf)
+    tt["hmtx"]["l.ss02"] = (old_adv + delta_adv, g.xMin)
+
+    # Update advance width of composites built on l.ss02
+    for gn in tt.getGlyphOrder():
+        cg = glyf[gn]
+        if not cg.isComposite():
+            continue
+        if any(c.glyphName == "l.ss02" for c in cg.components):
+            cg.recalcBounds(glyf)
+            c_adv, _ = tt["hmtx"][gn]
+            tt["hmtx"][gn] = (c_adv + delta_adv, cg.xMin)
+
+
+# ---------------------------------------------------------------------------
+# 1e. Enlarge & lengthen j / ĵ tail (via base uni0237)
+# ---------------------------------------------------------------------------
+
+def enhance_j_tail(tt: TTFont, is_bold: bool):
+    """
+    Lengthen and open the leftward descender hook of dotless j (uni0237) so
+    both j and Esperanto ĵ have a clear, unmistakable tail, and widen advance
+    width slightly with a matching horizontal shift to prevent left collisions.
+    """
+    glyf = tt["glyf"]
+    g = glyf["uni0237"]
+    coords, endPts, flags = g.getCoordinates(glyf)
+    old_adv, _ = tt["hmtx"]["uni0237"]
+
+    if not is_bold:
+        shift_x = 65
+        raw_pts = [
+            (157, 1118),
+            (338, 1118),
+            (338, -60),
+            (339, -245),
+            (160, -418),
+            (-35, -418),
+            (-135, -418),
+            (-135, -252),
+            (-35, -252),
+            (157, -252),
+            (157, -65),
+        ]
+    else:
+        shift_x = 85
+        raw_pts = [
+            (127, 1118),
+            (428, 1118),
+            (428, -35),
+            (428, -255),
+            (190, -418),
+            (-45, -418),
+            (-185, -418),
+            (-185, -186),
+            (-55, -186),
+            (55, -186),
+            (127, -115),
+            (127, -35),
+        ]
+
+    assert len(raw_pts) == len(coords), f"Unexpected uni0237 point count: {len(coords)}"
+    shifted_pts = [(x + shift_x, y) for (x, y) in raw_pts]
+    g.coordinates = GlyphCoordinates(shifted_pts)
+    g.recalcBounds(glyf)
+    tt["hmtx"]["uni0237"] = (old_adv + shift_x, g.xMin)
+
+    # Propagate horizontal shift & advance width to all composites referencing uni0237
+    # (j, jcircumflex, j.ss07, uni01F0, uni0249, ij, Lj, lj, Nj, nj, etc.)
+    for gn in tt.getGlyphOrder():
+        cg = glyf[gn]
+        if not cg.isComposite():
+            continue
+        u_comps = [c for c in cg.components if c.glyphName == "uni0237"]
+        if not u_comps:
+            continue
+        u_x = getattr(u_comps[0], "x", 0)
+        for c in cg.components:
+            if c.glyphName == "uni0237":
+                continue
+            # Shift marks belonging to the j component (not the leading base letter in ij/Lj/lj/Nj/nj)
+            if u_x == 0:
+                c.x = getattr(c, "x", 0) + shift_x
+            else:
+                # Multi-letter digraph (ij, Lj, lj, Nj, nj): only shift the dot over j (near u_x)
+                if getattr(c, "x", 0) >= u_x - 100:
+                    c.x = getattr(c, "x", 0) + shift_x
+        cg.recalcBounds(glyf)
+        c_adv, _ = tt["hmtx"][gn]
+        tt["hmtx"][gn] = (c_adv + shift_x, cg.xMin)
+
+
+# ---------------------------------------------------------------------------
+# 1f. Enlarge lowercase f upper hook curve (matching extended ascenders)
+# ---------------------------------------------------------------------------
+
+def enhance_f_curve(tt: TTFont, is_bold: bool):
+    """
+    Open and enlarge the upper curve of lowercase f (and alternate f.1) in
+    harmony with the extended ascenders, with a very slight crossbar drop so
+    the inner counter stays wide open even in Bold, while preserving f/t harmony.
+    """
+    glyf = tt["glyf"]
+    g = glyf["f"]
+    coords, endPts, flags = g.getCoordinates(glyf)
+    old_adv, _ = tt["hmtx"]["f"]
+
+    if not is_bold:
+        new_pts = [
+            (690, 1104),
+            (690, 950),
+            (420, 950),
+            (420, 0),
+            (240, 0),
+            (240, 950),
+            (20, 950),
+            (20, 1104),
+            (240, 1104),
+            (240, 1320),
+            (240, 1435),
+            (345, 1585),
+            (505, 1655),
+            (600, 1655),
+            (675, 1655),
+            (768, 1630),
+            (795, 1618),
+            (745, 1464),
+            (728, 1470),
+            (672, 1488),
+            (625, 1488),
+            (515, 1488),
+            (420, 1390),
+            (420, 1285),
+            (420, 1104),
+        ]
+        delta_adv = 67
+    else:
+        new_pts = [
+            (765, 1092),
+            (765, 863),
+            (516, 863),
+            (516, 0),
+            (217, 0),
+            (217, 863),
+            (20, 863),
+            (20, 1092),
+            (217, 1092),
+            (217, 1265),
+            (217, 1470),
+            (445, 1660),
+            (625, 1660),
+            (710, 1660),
+            (838, 1634),
+            (870, 1622),
+            (816, 1396),
+            (795, 1403),
+            (725, 1432),
+            (685, 1432),
+            (588, 1432),
+            (516, 1350),
+            (516, 1265),
+            (516, 1092),
+        ]
+        delta_adv = 80
+
+    assert len(new_pts) == len(coords), f"Unexpected f point count: {len(coords)}"
+    g.coordinates = GlyphCoordinates(new_pts)
+    g.recalcBounds(glyf)
+    tt["hmtx"]["f"] = (old_adv + delta_adv, g.xMin)
+
+    # Update composites referencing f (e.g. uni1E1F)
+    for gn in tt.getGlyphOrder():
+        cg = glyf[gn]
+        if not cg.isComposite():
+            continue
+        if any(c.glyphName == "f" for c in cg.components):
+            for c in cg.components:
+                if c.glyphName != "f":
+                    mg = glyf[c.glyphName]
+                    mg.recalcBounds(glyf)
+                    if mg.yMin + getattr(c, "y", 0) >= 1450:
+                        c.y = getattr(c, "y", 0) + (95 if not is_bold else 100)
+            cg.recalcBounds(glyf)
+            c_adv, _ = tt["hmtx"][gn]
+            tt["hmtx"][gn] = (c_adv + delta_adv, cg.xMin)
 
 
 # ---------------------------------------------------------------------------
@@ -597,11 +984,20 @@ def enlarge_esperanto_hats(tt: TTFont, is_bold: bool):
 
     c_uc = build_enlarged_circumflex(tt, "uni0302", scale_x=1.34, scale_y=1.34, thickness_scale=t_scale)
     c_lc = build_enlarged_circumflex(tt, "uni0302", scale_x=1.28, scale_y=1.28, thickness_scale=t_scale)
+    # Dedicated compact-height circumflex for tall lowercase h (extended ascender yMax=1595)
+    # so ĥ keeps its bold wide hat + clean stem gap without exceeding usWinAscent (1984)
+    c_h  = build_enlarged_circumflex(
+        tt, "uni0302",
+        scale_x=1.28,
+        scale_y=1.08 if is_bold else 1.12,
+        thickness_scale=1.02 if is_bold else 1.06,
+    )
     b_uc = build_enlarged_breve(tt, "uni0306", scale_x=1.32, scale_y=1.32, thickness_scale=t_scale)
     b_lc = build_enlarged_breve(tt, "uni0306", scale_x=1.28, scale_y=1.28, thickness_scale=t_scale)
 
     add_new_glyph(tt, "uni0302.eo.uc", c_uc, adv=0)
     add_new_glyph(tt, "uni0302.eo.lc", c_lc, adv=0)
+    add_new_glyph(tt, "uni0302.eo.h",  c_h,  adv=0)
     add_new_glyph(tt, "uni0306.eo.uc", b_uc, adv=0)
     add_new_glyph(tt, "uni0306.eo.lc", b_lc, adv=0)
 
@@ -612,8 +1008,7 @@ def enlarge_esperanto_hats(tt: TTFont, is_bold: bool):
         return g.xMin, g.yMin, g.xMax, g.yMax, (g.xMin + g.xMax) / 2.0
 
     # Target y_bottom for UC marks: cap height is ~1501..1510, usWinAscent is 1984.
-    # For UC: place bottom at ~1598 (so top = 1598 + ~370..405 -> clamp safely <= 1980!)
-    # Wait: let's compute exact y_shift so top <= 1980 AND gap above base >= 85!
+    # Compute exact y_shift so top <= 1980 AND gap above base stays crisp!
     max_ascent = tt["OS/2"].usWinAscent - 4  # 1980
 
     # List of (composite_glyph_name, new_mark_name, is_upper_or_tall, align_mode)
@@ -627,7 +1022,7 @@ def enlarge_esperanto_hats(tt: TTFont, is_bold: bool):
         ("Ubreve",        "uni0306.eo.uc", True,  "preserve_cx"),
         ("ccircumflex",   "uni0302.eo.lc", False, "preserve_cx"),
         ("gcircumflex",   "uni0302.eo.lc", False, "preserve_cx"),
-        ("hcircumflex",   "uni0302.eo.lc", True,  "h_stem"),
+        ("hcircumflex",   "uni0302.eo.h",  True,  "h_stem"),
         ("jcircumflex",   "uni0302.eo.lc", False, "preserve_cx"),
         ("scircumflex",   "uni0302.eo.lc", False, "preserve_cx"),
         ("ubreve",        "uni0306.eo.lc", False, "preserve_cx"),
@@ -927,15 +1322,15 @@ def update_name_table(tt: TTFont, weight_name: str):
     - Uses completely non-conflicting family name 'Nonna UD Gen Sans'.
     - Keeps SIL OFL 1.1 license declarations.
     """
-    tt["head"].fontRevision = 2.0
+    tt["head"].fontRevision = 2.1
     tt["OS/2"].fsType = 0
 
     name_tbl = tt["name"]
     family = "Nonna UD Gen Sans"
     ps_name = f"NonnaUDGenSans-{weight_name}"
     full_name = f"{family} {weight_name}"
-    version = "Version 2.000"
-    unique_id = f"2.000;{ps_name}"
+    version = "Version 2.100"
+    unique_id = f"2.100;{ps_name}"
 
     copyright_str = (
         "Nonna UD Gen Sans (Universal Design modification, SIL OFL 1.1).\n"
@@ -951,7 +1346,8 @@ def update_name_table(tt: TTFont, weight_name: str):
         "Universal Design modification of Gen Interface JP (based on Noto Sans JP / Source Han Sans "
         "by Ryoko NISHIZUKA, Paul D. Hunt, Sandoll Communications, Soo-young JANG & Joo-yeon KANG; "
         "and Inter by Rasmus Andersson), featuring enlarged & separated kana dakuten/handakuten, "
-        "disambiguated I/l and slashed 0, widened apertures (3, 6, 9, C, c, e, 5, s, S), "
+        "disambiguated I/l/1 and slashed 0, extended ascenders (h/b/d/k/l), enlarged l/j/ĵ tails "
+        "and f hook curve, widened apertures (3, 6, 9, C, c, e, 5, s, S), "
         "enlarged Q tail, and enlarged Esperanto diacritics."
     )
     license_str = (
@@ -1006,22 +1402,35 @@ def build_variant(src_filename: str, weight_name: str, is_bold: bool):
     print(f"\nBuilding {out_path.name} from {src_path.name} ...")
     tt = TTFont(str(src_path))
 
-    print("  [1/6] Freezing Inter UD alternates (0, 6, 9, I, l) ...")
+    print("  [1/10] Freezing Inter UD alternates (0, 6, 9, I, l) ...")
     freeze_ud_features(tt)
 
-    print("  [2/6] Adding diagonal slash to fullwidth zero (０) ...")
+    print("  [2/10] Adding base serif to numeral 1 ...")
+    add_base_to_one(tt, is_bold)
+
+    print("  [3/10] Extending lowercase ascenders (h, b, d, k, l) ...")
+    extend_ascenders(tt, is_bold, delta=105)
+
+    print("  [4/10] Enlarging & lengthening lowercase l tail ...")
+    enhance_l_tail(tt, is_bold)
+
+    print("  [5/10] Enlarging & lengthening j / ĵ tail ...")
+    enhance_j_tail(tt, is_bold)
+
+    print("  [6/10] Enlarging lowercase f upper hook curve ...")
+    enhance_f_curve(tt, is_bold)
+
+    print("  [7/10] Adding diagonal slash to fullwidth zero (０) ...")
     add_slash_to_fullwidth_zero(tt, is_bold)
 
-    print("  [3/6] Enlarging Q tail ...")
+    print("  [8/10] Enlarging Q tail ...")
     enlarge_Q_tail(tt, is_bold)
 
-    print("  [4/6] Widening apertures (3, C, c, G, e, 5, s, S, ３, ６, ９, Ｃ) ...")
+    print("  [9/10] Widening apertures (3, C, c, G, e, 5, s, S, ３, ６, ９, Ｃ) ...")
     widen_apertures(tt, is_bold)
 
-    print("  [5/6] Enlarging Esperanto hats (Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ) ...")
+    print("  [10/10] Enlarging Esperanto hats (Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ) & kana dakuten ...")
     enlarge_esperanto_hats(tt, is_bold)
-
-    print("  [6/6] Enlarging & separating kana dakuten / handakuten ...")
     process_kana_dakuten(tt, is_bold)
 
     print("  Updating name table (SIL OFL 1.1 compliant) ...")
