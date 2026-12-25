@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build script for UD Nonna Sans JPEO (Regular & Bold).
+Build script for Nonna UD Gen Sans (Regular & Bold).
 Derived from Gen Interface JP (SIL Open Font License 1.1).
 
 Modifications:
@@ -15,7 +15,7 @@ Modifications:
    fullwidth ０ (U+FF10).
 6. Enlarged Esperanto diacritics: larger, well-proportioned circumflex & breve
    for Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ (using dedicated marks so other scripts are unaffected).
-7. SIL OFL 1.1 compliant naming and metadata ("UD Nonna Sans JPEO").
+7. SIL OFL 1.1 compliant naming and metadata ("Nonna UD Gen Sans").
 """
 
 import copy
@@ -30,7 +30,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent, GlyphCoordinates
 
 
-SRC_DIR = Path(r"g:\マイドライブ\01_Download\01.05_Fonts\01_これだけ入れておけばOK")
+SRC_DIR = Path(r"g:\マイドライブ\01_Download\01.05_Fonts\00_Archive\GenInterfaceJP-0.8.1\Gen Interface JP")
 OUT_DIR = Path(__file__).resolve().parent / "dist"
 
 KANA_PAIRS = [
@@ -916,26 +916,29 @@ def process_kana_dakuten(tt: TTFont, is_bold: bool):
 
 
 # ---------------------------------------------------------------------------
-# 7. SIL OFL 1.1 Compliant Metadata ("UD Nonna Sans JPEO")
+# 7. SIL OFL 1.1 Compliant Metadata ("Nonna UD Gen Sans")
 # ---------------------------------------------------------------------------
 
 def update_name_table(tt: TTFont, weight_name: str):
     """
-    Update name table for 'UD Nonna Sans JPEO' in full compliance with SIL OFL 1.1:
+    Update name table for 'Nonna UD Gen Sans' in full compliance with SIL OFL 1.1:
     - Preserves all upstream copyright notices & Reserved Font Name 'Source'.
     - Preserves Adobe & rsms trademark notices.
-    - Uses completely non-conflicting family name 'UD Nonna Sans JPEO'.
+    - Uses completely non-conflicting family name 'Nonna UD Gen Sans'.
     - Keeps SIL OFL 1.1 license declarations.
     """
+    tt["head"].fontRevision = 2.0
+    tt["OS/2"].fsType = 0
+
     name_tbl = tt["name"]
-    family = "UD Nonna Sans JPEO"
-    ps_name = f"UDNonnaSansJPEO-{weight_name}"
+    family = "Nonna UD Gen Sans"
+    ps_name = f"NonnaUDGenSans-{weight_name}"
     full_name = f"{family} {weight_name}"
-    version = "Version 1.000"
-    unique_id = f"1.000;{ps_name}"
+    version = "Version 2.000"
+    unique_id = f"2.000;{ps_name}"
 
     copyright_str = (
-        "UD Nonna Sans JPEO (Universal Design modification, SIL OFL 1.1).\n"
+        "Nonna UD Gen Sans (Universal Design modification, SIL OFL 1.1).\n"
         "Based on Gen Interface JP by Yamato Iizuka.\n"
         "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.\n"
         "Copyright 2016 The Inter Project Authors"
@@ -966,7 +969,7 @@ def update_name_table(tt: TTFont, weight_name: str):
         5: version,
         6: ps_name,
         7: trademark_str,
-        8: "UD Nonna Sans JPEO Project (based on Gen Interface JP by Yamato Iizuka)",
+        8: "Nonna UD Gen Sans Project (based on Gen Interface JP by Yamato Iizuka)",
         10: description_str,
         13: license_str,
         14: license_url,
@@ -997,7 +1000,8 @@ def update_name_table(tt: TTFont, weight_name: str):
 def build_variant(src_filename: str, weight_name: str, is_bold: bool):
     src_path = SRC_DIR / src_filename
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUT_DIR / f"UDNonnaSansJPEO-{weight_name}.ttf"
+    out_path = OUT_DIR / f"NonnaUDGenSans-{weight_name}.ttf"
+    woff2_path = OUT_DIR / f"NonnaUDGenSans-{weight_name}.woff2"
 
     print(f"\nBuilding {out_path.name} from {src_path.name} ...")
     tt = TTFont(str(src_path))
@@ -1025,6 +1029,10 @@ def build_variant(src_filename: str, weight_name: str, is_bold: bool):
 
     tt.save(str(out_path))
     print(f"  Saved: {out_path}")
+
+    tt.flavor = "woff2"
+    tt.save(str(woff2_path))
+    print(f"  Saved: {woff2_path}")
     return out_path
 
 

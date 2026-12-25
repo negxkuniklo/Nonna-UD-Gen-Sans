@@ -1,18 +1,18 @@
-FONTLOG for UD Nonna Sans JPEO
+FONTLOG for Nonna UD Gen Sans
 
-This file provides detailed information on the UD Nonna Sans JPEO Font Software.
-This information should be distributed along with the UD Nonna Sans JPEO fonts
+This file provides detailed information on the Nonna UD Gen Sans Font Software.
+This information should be distributed along with the Nonna UD Gen Sans fonts
 and any derivative works.
 
 Basic Font Information
 ----------------------
-Font Family: UD Nonna Sans JPEO
+Font Family: Nonna UD Gen Sans (formerly UD Nonna Sans JPEO)
 Weights: Regular (400), Bold (700)
 License: SIL Open Font License, Version 1.1 (OFL-1.1)
 
 Upstream Lineage & Credits
 --------------------------
-UD Nonna Sans JPEO is a Universal Design (UD) modification derived from:
+Nonna UD Gen Sans is a Universal Design (UD) modification derived from:
 - Gen Interface JP (Version 0.8.1) by Yamato Iizuka
   - Based on Noto Sans JP / Source Han Sans by Ryoko NISHIZUKA (西塚涼子),
     Paul D. Hunt, Sandoll Communications (산돌커뮤니케이션),
@@ -23,6 +23,14 @@ UD Nonna Sans JPEO is a Universal Design (UD) modification derived from:
 
 ChangeLog
 ---------
+2026-12-25 (Nonna UD Gen Sans v2.0.0)
+- Renamed font family and project from "UD Nonna Sans JPEO" to
+  "Nonna UD Gen Sans" (PostScript names: NonnaUDGenSans-Regular / Bold;
+  files: NonnaUDGenSans-*).
+- Updated internal name metadata, head.fontRevision (2.000), CSS,
+  documentation, build script (now also outputs WOFF2 directly), and preview.
+- Rebuilt Regular & Bold TTF and WOFF2 from Gen Interface JP 0.8.1.
+
 2026-12-24 (UD Nonna Sans JPEO v1.0.0)
 - Initial Universal Design release (Regular & Bold; TTF & WOFF2).
 - Enlarged and separated Hiragana/Katakana dakuten and handakuten across all 58

@@ -1,8 +1,8 @@
-# UD Nonna Sans JPEO
+# Nonna UD Gen Sans
 
-**Gen Interface JP**（Regular / Bold）をベースに、視認性・判読性を高めるユニバーサルデザイン（UD）改変とエスペラント文字の視認性強化を行った日本語＋エスペラント対応フォントです。
+**Gen Interface JP**（Regular / Bold）をベースに、視認性・判読性を高めるユニバーサルデザイン（UD）改変とエスペラント文字の視認性強化を行った日本語＋エスペラント対応フォントです（旧称：`UD Nonna Sans JPEO`）。
 
-![UD Nonna Sans JPEO Preview](./preview.png)
+![Nonna UD Gen Sans Preview](./preview.png)
 
 ## 特徴（主なUD改変内容）
 
@@ -28,29 +28,29 @@
 
 | ファイル名 | 用途 |
 | --- | --- |
-| `dist/UDNonnaSansJPEO-Regular.ttf` | デスクトップ・Word・文書埋め込み用（Regular） |
-| `dist/UDNonnaSansJPEO-Bold.ttf` | デスクトップ・Word・文書埋め込み用（Bold） |
-| `dist/UDNonnaSansJPEO-Regular.woff2` | Webフォント用（Regular） |
-| `dist/UDNonnaSansJPEO-Bold.woff2` | Webフォント用（Bold） |
-| `UDNonnaSansJPEO.css` | `@font-face` 読み込み用CSS（Regular / Bold） |
+| `dist/NonnaUDGenSans-Regular.ttf` | デスクトップ・Word・文書埋め込み用（Regular） |
+| `dist/NonnaUDGenSans-Bold.ttf` | デスクトップ・Word・文書埋め込み用（Bold） |
+| `dist/NonnaUDGenSans-Regular.woff2` | Webフォント用（Regular） |
+| `dist/NonnaUDGenSans-Bold.woff2` | Webフォント用（Bold） |
+| `NonnaUDGenSans.css` | `@font-face` 読み込み用CSS（Regular / Bold） |
 | `build_ud_font.py` | 再現用ビルドスクリプト |
 | `OFL.txt` | SIL Open Font License 1.1 ライセンス全文 |
 | `FONTLOG.txt` | 改変履歴・クレジット情報 |
 | `preview.png` | 改変前後の比較プレビュー画像 |
 
-ダウンロードは [Releases ページ](https://github.com/Negxkuniklo/UD-Nonna-Sans-JPEO/releases) から行えます。
+ダウンロードは [Releases ページ](https://github.com/Negxkuniklo/Nonna-UD-Gen-Sans/releases) から行えます。
 
 ---
 
 ## Web での使い方（jsDelivr CDN）
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Negxkuniklo/UD-Nonna-Sans-JPEO@v1.0.0/UDNonnaSansJPEO.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Negxkuniklo/Nonna-UD-Gen-Sans@v2.0.0/NonnaUDGenSans.css">
 ```
 
 ```css
 body {
-  font-family: "UD Nonna Sans JPEO", sans-serif;
+  font-family: "Nonna UD Gen Sans", sans-serif;
 }
 ```
 
@@ -61,7 +61,7 @@ body {
 `uv` を用いて再現可能です（元フォントパスは `build_ud_font.py` の `SRC_DIR` で指定）：
 
 ```powershell
-uv run --python 3.12 --with fonttools --with skia-pathops python build_ud_font.py
+uv run --python 3.12 --with fonttools --with skia-pathops --with brotli python build_ud_font.py
 ```
 
 ---
@@ -73,4 +73,4 @@ uv run --python 3.12 --with fonttools --with skia-pathops python build_ud_font.p
 - **Derivative Base**: **Gen Interface JP** by Yamato Iizuka
 - **Source Han Sans / Noto Sans JP**: `(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.`
 - **Inter**: `Copyright 2016 The Inter Project Authors`
-- 元の著作権表記・商標表記・Reserved Font Name (`'Source'`) を保持し、Reserved Font Name を含まない新しいフォント名 **`UD Nonna Sans JPEO`** を使用しています。
+- 元の著作権表記・商標表記・Reserved Font Name (`'Source'`) を保持し、Reserved Font Name を含まない新しいフォント名 **`Nonna UD Gen Sans`** を使用しています。
