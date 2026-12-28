@@ -23,6 +23,27 @@ Nonna UD Gen Sans is a Universal Design (UD) modification derived from:
 
 ChangeLog
 ---------
+2026-12-28 (Nonna UD Gen Sans v2.2.0)
+- Restructured repository to follow the Google Fonts upstream repository layout
+  (sources/, fonts/ttf/, fonts/webfonts/, documentation/, AUTHORS.txt,
+  CONTRIBUTORS.txt, TRADEMARKS.md, GitHub Actions CI).
+- Made build pipeline fully reproducible (sources/build.py automatically fetches
+  upstream Gen Interface JP v0.8.1 when not provided locally).
+- Fixed TrueType outer contour winding direction (CW) for all PathOps-edited glyphs.
+- Added U+030B (COMBINING DOUBLE ACUTE ACCENT) for 100% GF Latin Core coverage,
+  plus U+2028 / U+2029 separator glyphs.
+- Normalized U+0020 glyph name to 'space' while preserving advance width.
+- Populated GDEF mark glyph classes (Mn/Me & zero-width combining marks) and added
+  GPOS mark attachment anchors for dotted circle (U+25CC) and U+030B.
+- Merged GSUB 'vert' lookups into 'vrt2' and removed duplicate 'vert' per OpenType spec.
+- Aligned OS/2, hhea, and BASE tables with Google Fonts CJK vertical metrics
+  (USE_TYPO_METRICS, WWS, true winAscent/winDescent, BASE idtp/icft, xAvgCharWidth).
+- Updated name table metadata (single-line copyright/trademark, added Designer nameID=9,
+  concise Description <= 200 chars, removed redundant nameID 16/17).
+- Retained family name "Nonna UD Gen Sans" (requesting an abbreviation exception
+  for "UD" on Google Fonts submission, consistent with Japanese UD typography
+  conventions such as BIZ UDGothic / BIZ UDMincho).
+
 2026-12-26 (Nonna UD Gen Sans v2.1.0)
 - Added a clean weight-matched base serif to proportional numeral '1' (matching
   tabular one.tf and fullwidth １), with recentered enclosed composites.

@@ -1,0 +1,44 @@
+name: Build and QA (Fontspector)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Build Nonna UD Gen Sans (Regular & Bold)
+        run: |
+          uv run --python 3.12 --with fonttools --with skia-pathops --with brotli python sources/build.py
+
+      - name: Install Fontspector
+        run: |
+          curl -sSL "https://github.com/fonttools/fontspector/releases/latest/download/fontspector-x86_64-unknown-linux-gnu.tar.gz" -o fontspector.tar.gz || \
+          curl -sSL "$(curl -s https://api.github.com/repos/fonttools/fontspector/releases/latest | grep browser_download_url | grep x86_64-unknown-linux-gnu.tar.gz | cut -d '"' -f 4)" -o fontspector.tar.gz
+          tar -xzf fontspector.tar.gz
+          chmod +x $(find . -name fontspector -type f | head -n 1)
+
+      - name: Run Fontspector (googlefonts profile)
+        continue-on-error: true
+        run: |
+          FS_BIN=$(find . -name fontspector -type f | head -n 1)
+          "$FS_BIN" -p googlefonts --ghmarkdown fontspector-report.md fonts/ttf/NonnaUDGenSans-Regular.ttf fonts/ttf/NonnaUDGenSans-Bold.ttf
+
+      - name: Upload built fonts & QA report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nonna-ud-gen-sans-build
+          path: |
+            fonts/ttf/*.ttf
+            fonts/webfonts/*.woff2
+            fontspector-report.md

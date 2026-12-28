@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
-.venv/
-*.zip
+.DS_Store
+Thumbs.db
+sources/.upstream_cache/

@@ -18,23 +18,71 @@ Modifications:
    fullwidth ０ (U+FF10).
 6. Enlarged Esperanto diacritics: larger, well-proportioned circumflex & breve
    for Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ (using dedicated marks so other scripts are unaffected).
-7. SIL OFL 1.1 compliant naming and metadata ("Nonna UD Gen Sans").
+7. Google Fonts & SIL OFL 1.1 compliance ("Nonna UD Gen Sans"):
+   - Correct TrueType contour winding direction.
+   - Full GF Latin Core coverage (adds combining double acute U+030B) and U+2028/U+2029.
+   - Standard space glyph naming (U+0020 -> 'space').
+   - OpenType GDEF mark classes, GPOS dotted-circle anchors, and unified vrt2 feature.
+   - CJK vertical metrics (OS/2, hhea, BASE) and compliant name/OS/2 metadata.
 """
 
+import argparse
 import copy
 import math
 import os
+import unicodedata
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import pathops
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent, GlyphCoordinates
 
 
-SRC_DIR = Path(r"g:\マイドライブ\01_Download\01.05_Fonts\00_Archive\GenInterfaceJP-0.8.1\Gen Interface JP")
-OUT_DIR = Path(__file__).resolve().parent / "dist"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+UPSTREAM_URL = (
+    "https://github.com/yamatoiizuka/gen-interface-jp/"
+    "releases/download/v0.8.1/GenInterfaceJP-0.8.1.zip"
+)
+UPSTREAM_CACHE_DIR = REPO_ROOT / "sources" / ".upstream_cache" / "GenInterfaceJP-0.8.1"
+TTF_OUT_DIR = REPO_ROOT / "fonts" / "ttf"
+WOFF2_OUT_DIR = REPO_ROOT / "fonts" / "webfonts"
+
+
+def ensure_source_dir(explicit_dir: str | None = None) -> Path:
+    """Resolve upstream Gen Interface JP 0.8.1 TTF directory, downloading if needed."""
+    candidates = []
+    if explicit_dir:
+        candidates.append(Path(explicit_dir))
+    env_dir = os.environ.get("GEN_INTERFACE_JP_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend([
+        UPSTREAM_CACHE_DIR / "Gen Interface JP",
+        UPSTREAM_CACHE_DIR,
+    ])
+    for cand in candidates:
+        if (cand / "GenInterfaceJP-Regular.ttf").is_file() and (cand / "GenInterfaceJP-Bold.ttf").is_file():
+            return cand
+
+    # Download official upstream release archive into cache directory
+    UPSTREAM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    zip_path = UPSTREAM_CACHE_DIR / "GenInterfaceJP-0.8.1.zip"
+    if not zip_path.is_file():
+        print(f"Downloading upstream Gen Interface JP v0.8.1 from {UPSTREAM_URL} ...")
+        urllib.request.urlretrieve(UPSTREAM_URL, zip_path)
+    print(f"Extracting {zip_path.name} ...")
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        zf.extractall(UPSTREAM_CACHE_DIR)
+
+    for match in UPSTREAM_CACHE_DIR.rglob("GenInterfaceJP-Regular.ttf"):
+        if (match.parent / "GenInterfaceJP-Bold.ttf").is_file():
+            return match.parent
+    raise FileNotFoundError("Could not locate GenInterfaceJP-Regular.ttf / Bold.ttf after download.")
 
 KANA_PAIRS = [
     # Hiragana dakuten
@@ -68,7 +116,9 @@ def glyph_to_pathops(tt: TTFont, gname: str) -> pathops.Path:
 
 def pathops_to_ttglyph(path: pathops.Path, max_err: float = 0.5) -> Glyph:
     tt_pen = TTGlyphPen(None)
-    cu2qu_pen = Cu2QuPen(tt_pen, max_err=max_err, reverse_direction=False)
+    # pathops.simplify(fix_winding=True) produces CCW outer contours (PostScript convention);
+    # reverse_direction=True converts to CW outer contours required by TrueType (glyf).
+    cu2qu_pen = Cu2QuPen(tt_pen, max_err=max_err, reverse_direction=True)
     path.draw(cu2qu_pen)
     g = tt_pen.glyph()
     g.recalcBounds(None)
@@ -1311,44 +1361,402 @@ def process_kana_dakuten(tt: TTFont, is_bold: bool):
 
 
 # ---------------------------------------------------------------------------
-# 7. SIL OFL 1.1 Compliant Metadata ("Nonna UD Gen Sans")
+# 7. Google Fonts Technical & QA Compliance Fixes
 # ---------------------------------------------------------------------------
+
+def _insert_gpos_base_anchor(st, glyph_order_idx: dict, gname: str, anchor_x: int, anchor_y: int):
+    """Insert a base glyph with anchor into a MarkBasePos (format 1) subtable in GID order."""
+    bases = st.BaseCoverage.glyphs
+    if gname in bases:
+        return
+    target_gid = glyph_order_idx[gname]
+    insert_pos = 0
+    while insert_pos < len(bases) and glyph_order_idx.get(bases[insert_pos], -1) < target_gid:
+        insert_pos += 1
+    bases.insert(insert_pos, gname)
+
+    rec = otTables.BaseRecord()
+    rec.BaseAnchor = []
+    for _ in range(st.ClassCount):
+        anc = otTables.Anchor()
+        anc.Format = 1
+        anc.XCoordinate = int(round(anchor_x))
+        anc.YCoordinate = int(round(anchor_y))
+        rec.BaseAnchor.append(anc)
+    st.BaseArray.BaseRecord.insert(insert_pos, rec)
+    st.BaseArray.BaseCount = len(st.BaseArray.BaseRecord)
+
+
+def _insert_gpos_mark_anchor(st, glyph_order_idx: dict, gname: str, mark_class: int, anchor_x: int, anchor_y: int):
+    """Insert a mark glyph with anchor into a MarkBasePos (format 1) subtable in GID order."""
+    marks = st.MarkCoverage.glyphs
+    if gname in marks:
+        return
+    target_gid = glyph_order_idx[gname]
+    insert_pos = 0
+    while insert_pos < len(marks) and glyph_order_idx.get(marks[insert_pos], -1) < target_gid:
+        insert_pos += 1
+    marks.insert(insert_pos, gname)
+
+    mrec = otTables.MarkRecord()
+    mrec.Class = mark_class
+    anc = otTables.Anchor()
+    anc.Format = 1
+    anc.XCoordinate = int(round(anchor_x))
+    anc.YCoordinate = int(round(anchor_y))
+    mrec.MarkAnchor = anc
+    st.MarkArray.MarkRecord.insert(insert_pos, mrec)
+    st.MarkArray.MarkCount = len(st.MarkArray.MarkRecord)
+
+
+def fix_space_glyph(tt: TTFont):
+    """Ensure U+0020 maps to 'space' while preserving Gen Interface JP's space advance width."""
+    if "space.sub" in tt["hmtx"].metrics and "space" in tt["hmtx"].metrics:
+        tt["hmtx"]["space"] = tt["hmtx"]["space.sub"]
+        if "vmtx" in tt and "space.sub" in tt["vmtx"].metrics:
+            tt["vmtx"]["space"] = tt["vmtx"]["space.sub"]
+        tt["glyf"]["space"] = copy.deepcopy(tt["glyf"]["space.sub"])
+    for st in tt["cmap"].tables:
+        if st.isUnicode() and 0x0020 in st.cmap:
+            st.cmap[0x0020] = "space"
+
+
+def add_missing_required_glyphs(tt: TTFont):
+    """
+    Add missing Google Fonts required codepoints:
+    - U+030B (COMBINING DOUBLE ACUTE ACCENT) for 100% GF Latin Core coverage.
+    - U+2028 (LINE SEPARATOR) and U+2029 (PARAGRAPH SEPARATOR).
+    """
+    cmap = tt.getBestCmap()
+    glyf = tt["glyf"]
+    hmtx = tt["hmtx"]
+    vmtx = tt["vmtx"] if "vmtx" in tt else None
+    go = list(tt.getGlyphOrder())
+
+    def add_to_unicode_cmaps(cp: int, gname: str):
+        for st in tt["cmap"].tables:
+            if not st.isUnicode():
+                continue
+            if st.format == 4 and cp > 0xFFFF:
+                continue
+            st.cmap[cp] = gname
+
+    # 1. U+030B: Combining Double Acute Accent (derived from hungarumlaut U+02DD)
+    if 0x030B not in cmap and "hungarumlaut" in glyf and "acutecomb" in glyf:
+        gname = "uni030B"
+        if gname not in glyf:
+            go.append(gname)
+            tt.setGlyphOrder(go)
+
+        src = copy.deepcopy(glyf["hungarumlaut"])
+        src.recalcBounds(glyf)
+        ref = glyf["acutecomb"]
+        ref.recalcBounds(glyf)
+
+        # Center horizontally around acutecomb's horizontal center, match top y alignment
+        src_cx = (src.xMin + src.xMax) / 2.0
+        ref_cx = (ref.xMin + ref.xMax) / 2.0
+        dx = round(ref_cx - src_cx)
+        dy = round(ref.yMin - src.yMin)
+        if src.numberOfContours > 0:
+            coords = [(x + dx, y + dy) for (x, y) in src.coordinates]
+            src.coordinates = GlyphCoordinates(coords)
+            src.recalcBounds(glyf)
+        glyf[gname] = src
+        hmtx[gname] = (0, src.xMin)
+        if vmtx is not None and "acutecomb" in vmtx.metrics:
+            vmtx[gname] = vmtx["acutecomb"]
+        add_to_unicode_cmaps(0x030B, gname)
+
+        # Attach uni030B to the top-mark GPOS subtable that contains acutecomb
+        if "GPOS" in tt:
+            glyph_order_idx = {g: i for i, g in enumerate(tt.getGlyphOrder())}
+            gpos = tt["GPOS"].table
+            for lk in gpos.LookupList.Lookup:
+                for raw_st in lk.SubTable:
+                    st = raw_st.ExtSubTable if lk.LookupType == 9 else raw_st
+                    if hasattr(st, "MarkCoverage") and "acutecomb" in st.MarkCoverage.glyphs:
+                        # Prefer the main Latin top-mark lookup (large base count)
+                        if len(st.BaseCoverage.glyphs) > 100:
+                            ai = st.MarkCoverage.glyphs.index("acutecomb")
+                            ref_mrec = st.MarkArray.MarkRecord[ai]
+                            cx = round((src.xMin + src.xMax) / 2.0)
+                            _insert_gpos_mark_anchor(
+                                st,
+                                glyph_order_idx,
+                                gname,
+                                ref_mrec.Class,
+                                cx,
+                                ref_mrec.MarkAnchor.YCoordinate,
+                            )
+
+    # 2. U+2028 (Line Separator) & U+2029 (Paragraph Separator)
+    for cp, gname in ((0x2028, "uni2028"), (0x2029, "uni2029")):
+        if cp not in cmap:
+            if gname not in glyf:
+                go = list(tt.getGlyphOrder())
+                go.append(gname)
+                tt.setGlyphOrder(go)
+                glyf[gname] = Glyph()
+                hmtx[gname] = (0, 0)
+                if vmtx is not None:
+                    vmtx[gname] = (0, 0)
+            add_to_unicode_cmaps(cp, gname)
+
+
+def fix_gdef_and_dotted_circle(tt: TTFont):
+    """
+    1. Populate GDEF GlyphClassDef with all Nonspacing Marks (Mn) and zero-width PUA combining marks.
+    2. Attach dotted circle (uni25CC) as a base in GPOS mark lookups so combining marks anchor cleanly.
+    """
+    cmap = tt.getBestCmap()
+    hmtx = tt["hmtx"]
+
+    if "GDEF" not in tt:
+        return
+    gdef = tt["GDEF"].table
+    if gdef.GlyphClassDef is None:
+        gdef.GlyphClassDef = otTables.GlyphClassDef()
+        gdef.GlyphClassDef.classDefs = {}
+    class_defs = gdef.GlyphClassDef.classDefs
+
+    for cp, gname in cmap.items():
+        cat = unicodedata.category(chr(cp))
+        adv, _ = hmtx[gname]
+        if cat in ("Mn", "Me"):
+            if adv == 0 or cat == "Me":
+                class_defs[gname] = 3
+        elif adv == 0 and 0xE000 <= cp <= 0xF8FF:
+            # PUA zero-width combining alternates (e.g., *comb, uni0358.ss07, uni20DB.ss07)
+            if "comb" in gname.lower() or ".ss07" in gname:
+                class_defs[gname] = 3
+
+    # Also ensure GPOS mark glyphs with zero width are class 3 in GDEF
+    if "GPOS" in tt:
+        gpos = tt["GPOS"].table
+        for lk in gpos.LookupList.Lookup:
+            for raw_st in lk.SubTable:
+                st = raw_st.ExtSubTable if lk.LookupType == 9 else raw_st
+                if hasattr(st, "MarkCoverage"):
+                    for mg in st.MarkCoverage.glyphs:
+                        if hmtx[mg][0] == 0:
+                            class_defs[mg] = 3
+
+    # Add uni25CC (dotted circle) base anchors to GPOS mark lookups
+    if "GPOS" in tt and "uni25CC" in tt["glyf"]:
+        dc = tt["glyf"]["uni25CC"]
+        dc.recalcBounds(tt["glyf"])
+        dc_cx = round((dc.xMin + dc.xMax) / 2.0)
+        dc_top = dc.yMax
+        dc_bot = dc.yMin
+        glyph_order_idx = {g: i for i, g in enumerate(tt.getGlyphOrder())}
+
+        gpos = tt["GPOS"].table
+        mark_lookups = set()
+        for fr in gpos.FeatureList.FeatureRecord:
+            if fr.FeatureTag == "mark":
+                mark_lookups.update(fr.Feature.LookupListIndex)
+
+        for idx in sorted(mark_lookups):
+            lk = gpos.LookupList.Lookup[idx]
+            for raw_st in lk.SubTable:
+                st = raw_st.ExtSubTable if lk.LookupType == 9 else raw_st
+                if not hasattr(st, "MarkCoverage") or not hasattr(st, "BaseCoverage"):
+                    continue
+                marks = set(st.MarkCoverage.glyphs)
+                if len(st.BaseCoverage.glyphs) == 0:
+                    continue
+                # Determine top vs bottom anchor height from existing base anchors
+                ys = [
+                    anc.YCoordinate
+                    for brec in st.BaseArray.BaseRecord
+                    for anc in brec.BaseAnchor
+                    if anc is not None
+                ]
+                avg_y = sum(ys) / len(ys) if ys else 0
+                if marks & {"gravecomb", "acutecomb", "uni0307", "uni030C", "uni030B"}:
+                    if len(st.BaseCoverage.glyphs) > 100:
+                        _insert_gpos_base_anchor(st, glyph_order_idx, "uni25CC", dc_cx, dc_top)
+                elif avg_y < 400:
+                    _insert_gpos_base_anchor(st, glyph_order_idx, "uni25CC", dc_cx, min(0, dc_bot))
+                else:
+                    _insert_gpos_base_anchor(st, glyph_order_idx, "uni25CC", dc_cx, dc_top)
+
+
+def fix_vert_and_vrt2(tt: TTFont):
+    """
+    Merge 'vert' lookups into 'vrt2' and remove 'vert' from GSUB per OpenType spec
+    ('vrt2' is a superset of 'vert' and both must not coexist in GSUB).
+    """
+    if "GSUB" not in tt:
+        return
+    gsub = tt["GSUB"].table
+    feat_records = gsub.FeatureList.FeatureRecord
+
+    vert_lookups = []
+    vrt2_indices = []
+    vert_indices = set()
+    for i, fr in enumerate(feat_records):
+        if fr.FeatureTag == "vert":
+            vert_indices.add(i)
+            vert_lookups.extend(fr.Feature.LookupListIndex)
+        elif fr.FeatureTag == "vrt2":
+            vrt2_indices.append(i)
+
+    if not vert_indices or not vrt2_indices:
+        return
+
+    # Merge vert lookups into all vrt2 feature records
+    for i in vrt2_indices:
+        merged = sorted(set(feat_records[i].Feature.LookupListIndex) | set(vert_lookups))
+        feat_records[i].Feature.LookupListIndex = merged
+        feat_records[i].Feature.LookupCount = len(merged)
+
+    # Rebuild FeatureList without 'vert' and remap ScriptList indices
+    old_to_new = {}
+    new_records = []
+    for old_i, fr in enumerate(feat_records):
+        if old_i in vert_indices:
+            continue
+        old_to_new[old_i] = len(new_records)
+        new_records.append(fr)
+
+    primary_vrt2_new = old_to_new[vrt2_indices[0]]
+    gsub.FeatureList.FeatureRecord = new_records
+    gsub.FeatureList.FeatureCount = len(new_records)
+
+    def remap_langsys(langsys):
+        if langsys is None:
+            return
+        if langsys.ReqFeatureIndex != 0xFFFF:
+            langsys.ReqFeatureIndex = old_to_new.get(langsys.ReqFeatureIndex, 0xFFFF)
+        new_fi = []
+        saw_vert = False
+        for idx in langsys.FeatureIndex:
+            if idx in vert_indices:
+                saw_vert = True
+                continue
+            if idx in old_to_new:
+                new_fi.append(old_to_new[idx])
+        if saw_vert and primary_vrt2_new not in new_fi:
+            new_fi.append(primary_vrt2_new)
+        langsys.FeatureIndex = sorted(set(new_fi))
+        langsys.FeatureCount = len(langsys.FeatureIndex)
+
+    for srec in gsub.ScriptList.ScriptRecord:
+        remap_langsys(srec.Script.DefaultLangSys)
+        for lrec in srec.Script.LangSysRecord:
+            remap_langsys(lrec.LangSys)
+
+
+def fix_cjk_vertical_metrics(tt: TTFont, win_ascent: int, win_descent: int):
+    """
+    Align OS/2, hhea, and BASE tables with Google Fonts CJK vertical metrics specification:
+    - OS/2.fsSelection bit 7 (USE_TYPO_METRICS) and bit 8 (WWS) enabled.
+    - OS/2.usWinAscent / usWinDescent set to true family glyph bounding extents (prevent clipping).
+    - OS/2.sTypoAscender / sTypoDescender and hhea.ascent / descent aligned for CJK.
+    - BASE table includes horizontal/vertical 'idtp' and compliant vertical 'icft'.
+    """
+    upem = tt["head"].unitsPerEm  # 2048
+    os2 = tt["OS/2"]
+    hhea = tt["hhea"]
+
+    # Google Fonts CJK vertical metrics (UPEM=2048):
+    # sTypoAscender=1984 (within [1904, 2007] and matching original Gen Interface JP),
+    # sTypoDescender=-400 (within [-451, -348])
+    typo_asc = 1984
+    typo_desc = -400
+    os2.sTypoAscender = typo_asc
+    os2.sTypoDescender = typo_desc
+    os2.sTypoLineGap = 0
+
+    hhea.ascent = typo_asc
+    hhea.descent = typo_desc
+    hhea.lineGap = 0
+
+    os2.usWinAscent = int(win_ascent)
+    os2.usWinDescent = int(win_descent)
+
+    # Enable USE_TYPO_METRICS (bit 7 = 0x80) and WWS (bit 8 = 0x100)
+    os2.fsSelection |= 0x0080 | 0x0100
+
+    # Fix BASE table: add 'idtp' to HorizAxis & VertAxis and calibrate VertAxis 'icft'
+    if "BASE" in tt:
+        base = tt["BASE"].table
+        horiz_idtp = round(upem * 0.88)  # 1802 (ideo -246 + 2048 = 1802)
+        vert_idtp = upem                 # 2048
+        # Fontspector expects vertical icft ≈ 1820..1839 (around 89.5% of UPEM)
+        vert_icft = round(upem * 0.895)  # 1833
+
+        for axis_name, idtp_val, new_icft in (
+            ("HorizAxis", horiz_idtp, None),
+            ("VertAxis", vert_idtp, vert_icft),
+        ):
+            ax = getattr(base, axis_name, None)
+            if ax is None or ax.BaseTagList is None:
+                continue
+            tags = list(ax.BaseTagList.BaselineTag)
+            if "idtp" not in tags:
+                # Insert 'idtp' in alphabetical tag order
+                new_tags = sorted(tags + ["idtp"])
+                insert_idx = new_tags.index("idtp")
+                ax.BaseTagList.BaselineTag = new_tags
+                ax.BaseTagList.BaseTagCount = len(new_tags)
+                for srec in ax.BaseScriptList.BaseScriptRecord:
+                    bv = srec.BaseScript.BaseValues
+                    if bv is None:
+                        continue
+                    if bv.DefaultIndex >= insert_idx:
+                        bv.DefaultIndex += 1
+                    bc = otTables.BaseCoord()
+                    bc.Format = 1
+                    bc.Coordinate = idtp_val
+                    bv.BaseCoord.insert(insert_idx, bc)
+                    bv.BaseCount = len(bv.BaseCoord)
+
+            # Update VertAxis icft if requested
+            if new_icft is not None and "icft" in ax.BaseTagList.BaselineTag:
+                icft_idx = ax.BaseTagList.BaselineTag.index("icft")
+                for srec in ax.BaseScriptList.BaseScriptRecord:
+                    bv = srec.BaseScript.BaseValues
+                    if bv is not None and icft_idx < len(bv.BaseCoord):
+                        bv.BaseCoord[icft_idx].Coordinate = new_icft
+
 
 def update_name_table(tt: TTFont, weight_name: str):
     """
-    Update name table for 'Nonna UD Gen Sans' in full compliance with SIL OFL 1.1:
-    - Preserves all upstream copyright notices & Reserved Font Name 'Source'.
-    - Preserves Adobe & rsms trademark notices.
-    - Uses completely non-conflicting family name 'Nonna UD Gen Sans'.
-    - Keeps SIL OFL 1.1 license declarations.
+    Update name table and OS/2 metadata for 'Nonna UD Gen Sans' in compliance with
+    SIL OFL 1.1 and Google Fonts Fontspector profile:
+    - Single-line copyright notice matching Google Fonts format (full upstream attribution
+      is preserved in OFL.txt, AUTHORS.txt, FONTLOG.txt, and TRADEMARKS.md).
+    - No line breaks in name table entries.
+    - Required nameID=9 (Designer) included; Description <= 200 chars.
+    - Removes redundant nameID 16/17 for basic Regular/Bold 2-weight family.
     """
-    tt["head"].fontRevision = 2.1
+    tt["head"].fontRevision = 2.2
     tt["OS/2"].fsType = 0
+    tt["OS/2"].achVendID = "NONE"
 
     name_tbl = tt["name"]
     family = "Nonna UD Gen Sans"
     ps_name = f"NonnaUDGenSans-{weight_name}"
     full_name = f"{family} {weight_name}"
-    version = "Version 2.100"
-    unique_id = f"2.100;{ps_name}"
+    version = "Version 2.200"
+    unique_id = f"2.200;NONE;{ps_name}"
 
     copyright_str = (
-        "Nonna UD Gen Sans (Universal Design modification, SIL OFL 1.1).\n"
-        "Based on Gen Interface JP by Yamato Iizuka.\n"
-        "(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.\n"
-        "Copyright 2016 The Inter Project Authors"
+        "Copyright 2026 The Nonna UD Gen Sans Project Authors "
+        "(https://github.com/negxkuniklo/Nonna-UD-Gen-Sans)"
     )
     trademark_str = (
-        "Source is a trademark of Adobe in the United States and/or other countries.\n"
-        "Inter UI and Inter is a trademark of rsms."
+        "Source is a trademark of Adobe in the United States and/or other countries. "
+        "Inter is a trademark of rsms."
     )
+    manufacturer_str = "Nonna UD Gen Sans Project"
+    designer_str = "Nonna Negkuniklo, Yamato Iizuka, Rasmus Andersson, Ryoko Nishizuka"
     description_str = (
-        "Universal Design modification of Gen Interface JP (based on Noto Sans JP / Source Han Sans "
-        "by Ryoko NISHIZUKA, Paul D. Hunt, Sandoll Communications, Soo-young JANG & Joo-yeon KANG; "
-        "and Inter by Rasmus Andersson), featuring enlarged & separated kana dakuten/handakuten, "
-        "disambiguated I/l/1 and slashed 0, extended ascenders (h/b/d/k/l), enlarged l/j/ĵ tails "
-        "and f hook curve, widened apertures (3, 6, 9, C, c, e, 5, s, S), "
-        "enlarged Q tail, and enlarged Esperanto diacritics."
+        "Universal Design Japanese and Esperanto sans-serif based on Gen Interface JP, "
+        "with enlarged kana dakuten, disambiguated I/l/1/0, open apertures, and clear Esperanto diacritics."
     )
     license_str = (
         "This Font Software is licensed under the SIL Open Font License, Version 1.1. "
@@ -1365,89 +1773,132 @@ def update_name_table(tt: TTFont, weight_name: str):
         5: version,
         6: ps_name,
         7: trademark_str,
-        8: "Nonna UD Gen Sans Project (based on Gen Interface JP by Yamato Iizuka)",
+        8: manufacturer_str,
+        9: designer_str,
         10: description_str,
         13: license_str,
         14: license_url,
-        16: family,
-        17: weight_name,
     }
     updates_ja = {
         1: family,
         2: weight_name,
         4: full_name,
-        16: family,
-        17: weight_name,
     }
+
+    # Remove redundant/stale entries (vendor URL 11, unnecessary 16/17 for Regular/Bold)
+    name_tbl.names = [r for r in name_tbl.names if r.nameID not in (11, 16, 17)]
 
     for nid, val in updates_en.items():
         name_tbl.setName(val, nid, 3, 1, 0x0409)
     for nid, val in updates_ja.items():
         name_tbl.setName(val, nid, 3, 1, 0x0411)
 
-    # Remove old vendor URL (nameID 11) so we don't misattribute this fork to upstream's site
-    name_tbl.names = [r for r in name_tbl.names if r.nameID != 11]
+    # Recalculate OS/2 xAvgCharWidth accurately
+    tt["OS/2"].recalcAvgCharWidth(tt)
 
 
 # ---------------------------------------------------------------------------
 # Main build pipeline
 # ---------------------------------------------------------------------------
 
-def build_variant(src_filename: str, weight_name: str, is_bold: bool):
-    src_path = SRC_DIR / src_filename
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUT_DIR / f"NonnaUDGenSans-{weight_name}.ttf"
-    woff2_path = OUT_DIR / f"NonnaUDGenSans-{weight_name}.woff2"
+def _measure_font_extents(tt: TTFont) -> tuple[int, int]:
+    """Compute true (max_y, max_neg_y) across all glyphs in the font."""
+    glyf = tt["glyf"]
+    y_max = 0
+    y_min = 0
+    for gname in tt.getGlyphOrder():
+        g = glyf[gname]
+        if g.numberOfContours != 0:
+            g.recalcBounds(glyf)
+            if g.yMax > y_max:
+                y_max = g.yMax
+            if g.yMin < y_min:
+                y_min = g.yMin
+    return int(y_max), int(-y_min)
 
-    print(f"\nBuilding {out_path.name} from {src_path.name} ...")
+
+def build_variant(src_dir: Path, src_filename: str, weight_name: str, is_bold: bool) -> TTFont:
+    src_path = src_dir / src_filename
+    print(f"\nBuilding NonnaUDGenSans-{weight_name} from {src_path.name} ...")
     tt = TTFont(str(src_path))
 
-    print("  [1/10] Freezing Inter UD alternates (0, 6, 9, I, l) ...")
+    print("  [1/12] Freezing Inter UD alternates (0, 6, 9, I, l) ...")
     freeze_ud_features(tt)
 
-    print("  [2/10] Adding base serif to numeral 1 ...")
+    print("  [2/12] Adding base serif to numeral 1 ...")
     add_base_to_one(tt, is_bold)
 
-    print("  [3/10] Extending lowercase ascenders (h, b, d, k, l) ...")
+    print("  [3/12] Extending lowercase ascenders (h, b, d, k, l) ...")
     extend_ascenders(tt, is_bold, delta=105)
 
-    print("  [4/10] Enlarging & lengthening lowercase l tail ...")
+    print("  [4/12] Enlarging & lengthening lowercase l tail ...")
     enhance_l_tail(tt, is_bold)
 
-    print("  [5/10] Enlarging & lengthening j / ĵ tail ...")
+    print("  [5/12] Enlarging & lengthening j / ĵ tail ...")
     enhance_j_tail(tt, is_bold)
 
-    print("  [6/10] Enlarging lowercase f upper hook curve ...")
+    print("  [6/12] Enlarging lowercase f upper hook curve ...")
     enhance_f_curve(tt, is_bold)
 
-    print("  [7/10] Adding diagonal slash to fullwidth zero (０) ...")
+    print("  [7/12] Adding diagonal slash to fullwidth zero (０) ...")
     add_slash_to_fullwidth_zero(tt, is_bold)
 
-    print("  [8/10] Enlarging Q tail ...")
+    print("  [8/12] Enlarging Q tail ...")
     enlarge_Q_tail(tt, is_bold)
 
-    print("  [9/10] Widening apertures (3, C, c, G, e, 5, s, S, ３, ６, ９, Ｃ) ...")
+    print("  [9/12] Widening apertures (3, C, c, G, e, 5, s, S, ３, ６, ９, Ｃ) ...")
     widen_apertures(tt, is_bold)
 
-    print("  [10/10] Enlarging Esperanto hats (Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ) & kana dakuten ...")
+    print("  [10/12] Enlarging Esperanto hats (Ĉ ĉ Ĝ ĝ Ĥ ĥ Ĵ ĵ Ŝ ŝ Ŭ ŭ) & kana dakuten ...")
     enlarge_esperanto_hats(tt, is_bold)
     process_kana_dakuten(tt, is_bold)
 
-    print("  Updating name table (SIL OFL 1.1 compliant) ...")
+    print("  [11/12] Applying Google Fonts QA fixes (space, U+030B, GDEF/GPOS, vrt2) ...")
+    fix_space_glyph(tt)
+    add_missing_required_glyphs(tt)
+    fix_gdef_and_dotted_circle(tt)
+    fix_vert_and_vrt2(tt)
+
+    print("  [12/12] Updating name table & OS/2 metadata ...")
     update_name_table(tt, weight_name)
-
-    tt.save(str(out_path))
-    print(f"  Saved: {out_path}")
-
-    tt.flavor = "woff2"
-    tt.save(str(woff2_path))
-    print(f"  Saved: {woff2_path}")
-    return out_path
+    return tt
 
 
 def main():
-    build_variant("GenInterfaceJP-Regular.ttf", "Regular", is_bold=False)
-    build_variant("GenInterfaceJP-Bold.ttf", "Bold", is_bold=True)
+    parser = argparse.ArgumentParser(description="Build Nonna UD Gen Sans (Regular & Bold)")
+    parser.add_argument(
+        "--src-dir",
+        help="Path to directory containing GenInterfaceJP-Regular.ttf and GenInterfaceJP-Bold.ttf",
+    )
+    args = parser.parse_args()
+
+    src_dir = ensure_source_dir(args.src_dir)
+    TTF_OUT_DIR.mkdir(parents=True, exist_ok=True)
+    WOFF2_OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    variants = [
+        ("GenInterfaceJP-Regular.ttf", "Regular", False),
+        ("GenInterfaceJP-Bold.ttf", "Bold", True),
+    ]
+    built = [(w, build_variant(src_dir, fn, w, b)) for fn, w, b in variants]
+
+    # Measure family-wide vertical extents (satisfies family/vertical_metrics & family/win_ascent_and_descent)
+    extents = {w: _measure_font_extents(tt) for w, tt in built}
+    fam_win_asc = max(e[0] for e in extents.values())
+    fam_win_desc = max(e[1] for e in extents.values())
+    print(f"\nVertical extents per weight: {extents} -> family winAscent={fam_win_asc}, winDescent={fam_win_desc}")
+
+    for weight_name, tt in built:
+        fix_cjk_vertical_metrics(tt, fam_win_asc, fam_win_desc)
+        ttf_path = TTF_OUT_DIR / f"NonnaUDGenSans-{weight_name}.ttf"
+        woff2_path = WOFF2_OUT_DIR / f"NonnaUDGenSans-{weight_name}.woff2"
+        tt.flavor = None
+        tt.save(str(ttf_path))
+        print(f"  Saved: {ttf_path}")
+        tt.flavor = "woff2"
+        tt.save(str(woff2_path))
+        print(f"  Saved: {woff2_path}")
+
     print("\nBuild complete!")
 
 

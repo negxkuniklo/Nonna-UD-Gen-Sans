@@ -1,7 +1,7 @@
-Copyright (c) 2026 Nonna UD Gen Sans Project
-Based on Gen Interface JP by Yamato Iizuka.
-(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-Copyright 2016 The Inter Project Authors
+Copyright 2026 The Nonna UD Gen Sans Project Authors (https://github.com/negxkuniklo/Nonna-UD-Gen-Sans)
+Copyright 2026 The Gen Interface JP Project Authors (https://github.com/yamatoiizuka/gen-interface-jp)
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
