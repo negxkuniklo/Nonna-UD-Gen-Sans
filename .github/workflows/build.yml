@@ -22,9 +22,10 @@ jobs:
           uv run --python 3.12 --with fonttools --with skia-pathops --with brotli python sources/build.py
 
       - name: Install Fontspector
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sSL "https://github.com/fonttools/fontspector/releases/latest/download/fontspector-x86_64-unknown-linux-gnu.tar.gz" -o fontspector.tar.gz || \
-          curl -sSL "$(curl -s https://api.github.com/repos/fonttools/fontspector/releases/latest | grep browser_download_url | grep x86_64-unknown-linux-gnu.tar.gz | cut -d '"' -f 4)" -o fontspector.tar.gz
+          gh release download -R fonttools/fontspector -p "*x86_64-unknown-linux-gnu.tar.gz" -O fontspector.tar.gz
           tar -xzf fontspector.tar.gz
           chmod +x $(find . -name fontspector -type f | head -n 1)
 
