@@ -1,0 +1,5 @@
+fonttools>=4.50.0
+skia-pathops>=0.8.0
+brotli>=1.1.0
+ufo-extractor>=0.8.0
+ufolib2>=0.16.0

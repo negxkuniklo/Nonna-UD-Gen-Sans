@@ -39,7 +39,12 @@ Following the [Google Fonts upstream repository structure](https://googlefonts.g
 | `fonts/ttf/NonnaUDGenSans-Bold.ttf` | Bold (700) TrueType binary |
 | `fonts/webfonts/NonnaUDGenSans-Regular.woff2` | Regular (400) WOFF2 webfont |
 | `fonts/webfonts/NonnaUDGenSans-Bold.woff2` | Bold (700) WOFF2 webfont |
+| `sources/NonnaUDGenSans-Regular.ufoz` | Editable UFOZ source (Regular) |
+| `sources/NonnaUDGenSans-Bold.ufoz` | Editable UFOZ source (Bold) |
+| `sources/NonnaUDGenSans.designspace` | Designspace linking Regular & Bold masters |
+| `sources/config.yaml` | `gftools builder` configuration |
 | `sources/build.py` | Reproducible Python build script (fontTools + skia-pathops) |
+| `Makefile` / `requirements.in` | Build tasks and Python dependency specification |
 | `documentation/preview.png` | Before / After comparison specimen |
 | `NonnaUDGenSans.css` | `@font-face` stylesheet for Web usage |
 | `OFL.txt` | SIL Open Font License, Version 1.1 |

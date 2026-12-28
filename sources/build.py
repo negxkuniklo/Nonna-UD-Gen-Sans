@@ -1864,11 +1864,61 @@ def build_variant(src_dir: Path, src_filename: str, weight_name: str, is_bold: b
     return tt
 
 
+def export_ufoz_source(ttf_path: Path, ufoz_path: Path, weight_name: str):
+    """Export an editable .ufoz source (with sanitized features.fea) from a built TTF."""
+    import extractor
+    import ufoLib2
+
+    print(f"  Exporting editable UFOZ source: {ufoz_path.name} ...")
+    ufo = ufoLib2.Font()
+    extractor.extractUFO(
+        str(ttf_path),
+        ufo,
+        doGlyphs=True,
+        doInfo=True,
+        doKerning=False,
+        doFeatures=False,
+    )
+
+    tt = TTFont(str(ttf_path))
+    has_mgs = "GDEF" in tt and getattr(tt["GDEF"].table, "MarkGlyphSetsDef", None) is not None
+    if not has_mgs:
+        for tag in ("GSUB", "GPOS"):
+            if tag in tt:
+                for lk in tt[tag].table.LookupList.Lookup:
+                    if lk.LookupFlag & 0x0010:
+                        lk.LookupFlag &= ~0x0010
+                        if hasattr(lk, "MarkFilteringSet"):
+                            delattr(lk, "MarkFilteringSet")
+    try:
+        from fontFeatures.ttLib import unparse
+        fea_lines = unparse(tt).asFea().splitlines()
+        cleaned = [ln for ln in fea_lines if "[]" not in ln]
+        ufo.features.text = "\n".join(cleaned) + "\n"
+    except Exception as exc:
+        print(f"  Warning: skipped features.fea extraction ({type(exc).__name__}: {exc})")
+
+    ufo.info.familyName = "Nonna UD Gen Sans"
+    ufo.info.styleName = weight_name
+    ufo.info.styleMapFamilyName = "Nonna UD Gen Sans"
+    ufo.info.styleMapStyleName = "regular" if weight_name == "Regular" else "bold"
+    ufo.info.versionMajor = 2
+    ufo.info.versionMinor = 200
+    ufo.info.openTypeOS2WeightClass = 400 if weight_name == "Regular" else 700
+    ufo.save(str(ufoz_path), structure="zip", overwrite=True)
+    print(f"  Saved: {ufoz_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build Nonna UD Gen Sans (Regular & Bold)")
     parser.add_argument(
         "--src-dir",
         help="Path to directory containing GenInterfaceJP-Regular.ttf and GenInterfaceJP-Bold.ttf",
+    )
+    parser.add_argument(
+        "--export-ufoz",
+        action="store_true",
+        help="Also export editable .ufoz source archives into sources/",
     )
     args = parser.parse_args()
 
@@ -1898,6 +1948,9 @@ def main():
         tt.flavor = "woff2"
         tt.save(str(woff2_path))
         print(f"  Saved: {woff2_path}")
+        if args.export_ufoz:
+            ufoz_path = REPO_ROOT / "sources" / f"NonnaUDGenSans-{weight_name}.ufoz"
+            export_ufoz_source(ttf_path, ufoz_path, weight_name)
 
     print("\nBuild complete!")
 

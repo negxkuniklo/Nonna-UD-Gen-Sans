@@ -1,0 +1,12 @@
+sources:
+  - NonnaUDGenSans-Regular.ufoz
+  - NonnaUDGenSans-Bold.ufoz
+familyName: Nonna UD Gen Sans
+outputDir: ../fonts
+buildVariable: false
+buildStatic: true
+buildOTF: false
+buildTTF: true
+buildWebfont: true
+autohintTTF: false
+statFormat4: false

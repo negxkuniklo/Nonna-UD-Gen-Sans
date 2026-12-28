@@ -40,6 +40,9 @@ ChangeLog
   (USE_TYPO_METRICS, WWS, true winAscent/winDescent, BASE idtp/icft, xAvgCharWidth).
 - Updated name table metadata (single-line copyright/trademark, added Designer nameID=9,
   concise Description <= 200 chars, removed redundant nameID 16/17).
+- Added editable `.ufoz` font sources (NonnaUDGenSans-Regular.ufoz,
+  NonnaUDGenSans-Bold.ufoz), `NonnaUDGenSans.designspace`, `sources/config.yaml`,
+  `Makefile`, and `requirements.in` per Google Fonts onboarding guidelines.
 - Retained family name "Nonna UD Gen Sans" (requesting an abbreviation exception
   for "UD" on Google Fonts submission, consistent with Japanese UD typography
   conventions such as BIZ UDGothic / BIZ UDMincho).

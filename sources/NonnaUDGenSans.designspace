@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="5.0">
+  <axes>
+    <axis tag="wght" name="Weight" minimum="400" maximum="700" default="400">
+      <labelname xml:lang="en">Weight</labelname>
+    </axis>
+  </axes>
+  <sources>
+    <source filename="NonnaUDGenSans-Regular.ufoz" name="Nonna UD Gen Sans Regular" familyname="Nonna UD Gen Sans" stylename="Regular">
+      <location>
+        <dimension name="Weight" xvalue="400"/>
+      </location>
+    </source>
+    <source filename="NonnaUDGenSans-Bold.ufoz" name="Nonna UD Gen Sans Bold" familyname="Nonna UD Gen Sans" stylename="Bold">
+      <location>
+        <dimension name="Weight" xvalue="700"/>
+      </location>
+    </source>
+  </sources>
+  <instances>
+    <instance name="Nonna UD Gen Sans Regular" familyname="Nonna UD Gen Sans" stylename="Regular" postscriptfontname="NonnaUDGenSans-Regular" stylemapfamilyname="Nonna UD Gen Sans" stylemapstylename="regular">
+      <location>
+        <dimension name="Weight" xvalue="400"/>
+      </location>
+    </instance>
+    <instance name="Nonna UD Gen Sans Bold" familyname="Nonna UD Gen Sans" stylename="Bold" postscriptfontname="NonnaUDGenSans-Bold" stylemapfamilyname="Nonna UD Gen Sans" stylemapstylename="bold">
+      <location>
+        <dimension name="Weight" xvalue="700"/>
+      </location>
+    </instance>
+  </instances>
+</designspace>
